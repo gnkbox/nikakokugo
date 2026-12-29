@@ -26,7 +26,7 @@ const $=i=>document.getElementById(i),get=k=>{try{return localStorage.getItem('n
 let A,B,ready=0,tracks=[];
 const id=u=>{try{const x=new URL(u.trim());return x.hostname.endsWith('youtu.be')?x.pathname.slice(1):x.searchParams.get('v')||(x.pathname.match(/\/(?:shorts|embed|live)\/([\w-]+)/)||[])[1]}catch{return null}};
 const make=(el,v,mute)=>new YT.Player(el,{videoId:v,playerVars:{playsinline:1,cc_load_policy:1,cc_lang_pref:mute?'ja':undefined,hl:'ja',rel:0,mute:mute?1:0,controls:mute?0:1,origin:location.origin},events:{onReady:()=>ready++,onError:e=>$('m').textContent=[101,150].includes(e.data)?'この動画は、ほかのページでの再生が許可されていません。':'再生できませんでした（エラー '+e.data+'）。'}});
-const open=v=>{ready=0;sync=syncer();tracks=[];for(const p of[A,B])p?.destroy?.();A=make('a',v,false);B=make('b',v,true);window.__p=[A,B]};
+const open=v=>{ready=0;sync=syncer();seen=[];tracks=[];for(const p of[A,B])p?.destroy?.();A=make('a',v,false);B=make('b',v,true);window.__p=[A,B]};
 const apply=(p,s)=>{const t=tracks[+s.value.split('|')[0]],tr=s.value.split('|')[1];if(!t)return;p.setOption('captions','track',tr?{...t,translationLanguage:{languageCode:tr,languageName:tr}}:t);p.setOption('captions','fontSize',p===B?2:1)};
 const list=()=>{let t=[];try{t=A.getOption('captions','tracklist',{includeAsr:true})||[]}catch{}if(!t.length)return;tracks=t;
  const at=c=>t.findIndex(x=>x.languageCode.split('-')[0]===c),ti=A.getVideoData()?.title||'';
@@ -51,8 +51,12 @@ const syncer=()=>{let pa=0,pb=0,holdA=0,holdB=0,sent=null;return(A,B,now)=>{
  if(sent!==null){const ok=Math.abs(t-sent.to)<6;const late=now-sent.at>2500;if(!ok&&!late)return;sent=null;if(!ok){holdB=now+60000;return}}
  if(Math.abs(a-t)>.4){B.seekTo(a,true);sent={to:a,at:now}}
 }};
-let sync=syncer();
-setInterval(()=>{if(ready<2)return;sync(A,B,Date.now());
+let sync=syncer(),seen=[];
+// 広告のあとや移動のあとは字幕の指定が消えることがあるので、指定し直す
+const recaption=()=>[[A,'la'],[B,'lb']].forEach(([p,k],i)=>{const st=p.getPlayerState(),t=p.getCurrentTime(),o=seen[i]||{st:-9,t:0};
+ if(st===1&&(o.st!==1||Math.abs(t-o.t)>3))for(const d of[600,2500])setTimeout(()=>{if(tracks.length&&p===(i?B:A))try{apply(p,$(k))}catch{}},d);
+ seen[i]={st:st===3?o.st:st,t}});
+setInterval(()=>{if(ready<2)return;sync(A,B,Date.now());recaption();
  if(A.getPlayerState()===1&&!tracks.length){list();if(!tracks.length&&A.getCurrentTime()>60)$('m').textContent='この動画では、選べる字幕が見つかりませんでした。'}},500);
 $('f').onsubmit=e=>{e.preventDefault();const v=id($('u').value);if(!v){$('m').textContent='URLを読めませんでした。YouTubeのリンクを貼ってください。';return}set('url',$('u').value);open(v)};
 $('u').value=get('url')||'';
