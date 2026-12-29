@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<html lang="ja"><head><meta charset="utf-8"><title>二か国語プレーヤー</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<style>
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:#1b0d14;color:#fff;font:16px/1.5 -apple-system,"Hiragino Sans",sans-serif}
+main{max-width:760px;margin:auto}
+form{display:flex;gap:8px;padding:10px}
+input,select,button{font:inherit;min-height:44px;border:0;border-radius:12px;padding:0 12px}
+input{flex:1;background:#38202b;color:#fff}button{background:#ff9dbd;color:#2a0a16;font-weight:700}
+select{width:100%;background:#38202b;color:#fff}
+.v{aspect-ratio:16/9;background:#000}.v iframe,.v>div{width:100%;height:100%;border:0;display:block}
+label{display:grid;grid-template-columns:4em 1fr;align-items:center;padding:6px 10px}
+p{margin:0;padding:10px;font-size:15px;color:#e8cbd6}
+</style></head><body><main>
+<form id="f"><input id="u" type="url" placeholder="YouTubeのURLを貼る" aria-label="YouTubeのURL"><button>開く</button></form>
+<div class="v"><div id="a"></div></div>
+<label>原文<select id="la"><option value="">再生すると選べます</option></select></label>
+<div class="v"><div id="b"></div></div>
+<label>翻訳<select id="lb"><option value="">再生すると選べます</option></select></label>
+<p id="m">URLを貼って「開く」を押し、上の動画を再生してください。下は同じ動画の消音版で、翻訳の字幕が出ます。</p>
+</main><script src="https://www.youtube.com/iframe_api"></script><script>
+{
+const $=i=>document.getElementById(i),get=k=>{try{return localStorage.getItem('nk-'+k)}catch{return null}},set=(k,v)=>{try{localStorage.setItem('nk-'+k,v)}catch{}};
+let A,B,ready=0,tracks=[];
+const id=u=>{try{const x=new URL(u.trim());return x.hostname.endsWith('youtu.be')?x.pathname.slice(1):x.searchParams.get('v')||(x.pathname.match(/\/(?:shorts|embed|live)\/([\w-]+)/)||[])[1]}catch{return null}};
+const make=(el,v,mute)=>new YT.Player(el,{videoId:v,playerVars:{playsinline:1,cc_load_policy:1,cc_lang_pref:mute?'ja':undefined,hl:'ja',rel:0,mute:mute?1:0,controls:mute?0:1,origin:location.origin},events:{onReady:()=>ready++,onError:e=>$('m').textContent=[101,150].includes(e.data)?'この動画は、ほかのページでの再生が許可されていません。':'再生できませんでした（エラー '+e.data+'）。'}});
+const open=v=>{ready=0;tracks=[];for(const p of[A,B])p?.destroy?.();A=make('a',v,false);B=make('b',v,true);window.__p=[A,B]};
+const apply=(p,s)=>{const t=tracks[+s.value.split('|')[0]],tr=s.value.split('|')[1];if(!t)return;p.setOption('captions','track',tr?{...t,translationLanguage:{languageCode:tr,languageName:tr}}:t);p.setOption('captions','fontSize',p===B?2:1)};
+const list=()=>{let t=[];try{t=A.getOption('captions','tracklist',{includeAsr:true})||[]}catch{}if(!t.length)return;tracks=t;
+ const at=c=>t.findIndex(x=>x.languageCode.split('-')[0]===c),ti=A.getVideoData()?.title||'';
+ const guess=/[\uac00-\ud7a3]/.test(ti)?'ko':/[\u3040-\u30ff]/.test(ti)?'ja':/[\u0e00-\u0e7f]/.test(ti)?'th':/[\u0400-\u04ff]/.test(ti)?'ru':/[\u0600-\u06ff]/.test(ti)?'ar':/[\u4e00-\u9fff]/.test(ti)?'zh':'en';
+ const src=[at(guess),at(get('src')||''),at('en'),0].find(n=>n>=0),ja=at('ja');
+ const opts=t.map((x,i)=>new Option(x.displayName||x.languageName||x.languageCode,i));
+ $('la').replaceChildren(...opts);$('lb').replaceChildren(...opts.map(x=>x.cloneNode(true)),new Option('日本語（自動翻訳）',src+'|ja'));
+ $('la').value=src;$('lb').value=ja>=0?ja:src+'|ja';apply(A,$('la'));apply(B,$('lb'))};
+$('la').onchange=()=>{apply(A,$('la'));set('src',tracks[+$('la').value]?.languageCode.split('-')[0]||'')};$('lb').onchange=()=>apply(B,$('lb'));
+setInterval(()=>{if(ready<2)return;const s=A.getPlayerState(),b=B.getPlayerState();
+ if(s===1&&b!==1&&b!==3)B.playVideo();if(s===2&&b===1)B.pauseVideo();
+ if((s===1||s===2)&&b!==3&&Math.abs(A.getCurrentTime()-B.getCurrentTime())>.4)B.seekTo(A.getCurrentTime(),true);
+ if(s===1&&!tracks.length){list();if(!tracks.length&&A.getCurrentTime()>15)$('m').textContent='この動画では、選べる字幕が見つかりませんでした。'}},500);
+$('f').onsubmit=e=>{e.preventDefault();const v=id($('u').value);if(!v){$('m').textContent='URLを読めませんでした。YouTubeのリンクを貼ってください。';return}set('url',$('u').value);open(v)};
+$('u').value=get('url')||'';
+}
+</script></body></html>
