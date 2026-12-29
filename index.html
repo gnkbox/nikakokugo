@@ -26,7 +26,7 @@ const $=i=>document.getElementById(i),get=k=>{try{return localStorage.getItem('n
 let A,B,ready=0,tracks=[];
 const id=u=>{try{const x=new URL(u.trim());return x.hostname.endsWith('youtu.be')?x.pathname.slice(1):x.searchParams.get('v')||(x.pathname.match(/\/(?:shorts|embed|live)\/([\w-]+)/)||[])[1]}catch{return null}};
 const make=(el,v,mute)=>new YT.Player(el,{videoId:v,playerVars:{playsinline:1,cc_load_policy:1,cc_lang_pref:mute?'ja':undefined,hl:'ja',rel:0,mute:mute?1:0,controls:mute?0:1,origin:location.origin},events:{onReady:()=>ready++,onError:e=>$('m').textContent=[101,150].includes(e.data)?'この動画は、ほかのページでの再生が許可されていません。':'再生できませんでした（エラー '+e.data+'）。'}});
-const open=v=>{ready=0;tracks=[];for(const p of[A,B])p?.destroy?.();A=make('a',v,false);B=make('b',v,true);window.__p=[A,B]};
+const open=v=>{ready=0;sync=syncer();tracks=[];for(const p of[A,B])p?.destroy?.();A=make('a',v,false);B=make('b',v,true);window.__p=[A,B]};
 const apply=(p,s)=>{const t=tracks[+s.value.split('|')[0]],tr=s.value.split('|')[1];if(!t)return;p.setOption('captions','track',tr?{...t,translationLanguage:{languageCode:tr,languageName:tr}}:t);p.setOption('captions','fontSize',p===B?2:1)};
 const list=()=>{let t=[];try{t=A.getOption('captions','tracklist',{includeAsr:true})||[]}catch{}if(!t.length)return;tracks=t;
  const at=c=>t.findIndex(x=>x.languageCode.split('-')[0]===c),ti=A.getVideoData()?.title||'';
@@ -36,10 +36,23 @@ const list=()=>{let t=[];try{t=A.getOption('captions','tracklist',{includeAsr:tr
  $('la').replaceChildren(...opts);$('lb').replaceChildren(...opts.map(x=>x.cloneNode(true)),new Option('日本語（自動翻訳）',src+'|ja'));
  $('la').value=src;$('lb').value=ja>=0?ja:src+'|ja';apply(A,$('la'));apply(B,$('lb'))};
 $('la').onchange=()=>{apply(A,$('la'));set('src',tracks[+$('la').value]?.languageCode.split('-')[0]||'')};$('lb').onchange=()=>apply(B,$('lb'));
-setInterval(()=>{if(ready<2)return;const s=A.getPlayerState(),b=B.getPlayerState();
- if(s===1&&b!==1&&b!==3)B.playVideo();if(s===2&&b===1)B.pauseVideo();
- if((s===1||s===2)&&b!==3&&Math.abs(A.getCurrentTime()-B.getCurrentTime())>.4)B.seekTo(A.getCurrentTime(),true);
- if(s===1&&!tracks.length){list();if(!tracks.length&&A.getCurrentTime()>15)$('m').textContent='この動画では、選べる字幕が見つかりませんでした。'}},500);
+// 上下の再生位置をそろえる。広告中に位置を動かすと広告が止まるので、広告らしい間は待つ
+const syncer=()=>{let pa=0,pb=0,holdA=0,holdB=0,sent=null;return(A,B,now)=>{
+ const s=A.getPlayerState(),b=B.getPlayerState(),a=A.getCurrentTime(),t=B.getCurrentTime();
+ const jumpA=Math.abs(a-pa)>3,jumpB=Math.abs(t-pb)>3,was=pa;pa=a;pb=t;
+ if(jumpA)holdA=a<2&&was>10?now+90000:0;   // 途中で急に0秒へ＝上で広告が始まった
+ if(jumpB)holdB=0;                          // 位置が飛んだ＝下の広告が終わった
+ if(s===2){if(b===1)B.pauseVideo();return}
+ if(s!==1)return;
+ if(holdA>now){if(b===1&&!(holdB>now))B.pauseVideo();return}
+ if(b!==1&&b!==3)B.playVideo();
+ if(b!==1||holdB>now)return;
+ if(sent!==null){const ok=Math.abs(t-sent.to)<6;const late=now-sent.at>2500;if(!ok&&!late)return;sent=null;if(!ok){holdB=now+60000;return}}
+ if(Math.abs(a-t)>.4){B.seekTo(a,true);sent={to:a,at:now}}
+}};
+let sync=syncer();
+setInterval(()=>{if(ready<2)return;sync(A,B,Date.now());
+ if(A.getPlayerState()===1&&!tracks.length){list();if(!tracks.length&&A.getCurrentTime()>60)$('m').textContent='この動画では、選べる字幕が見つかりませんでした。'}},500);
 $('f').onsubmit=e=>{e.preventDefault();const v=id($('u').value);if(!v){$('m').textContent='URLを読めませんでした。YouTubeのリンクを貼ってください。';return}set('url',$('u').value);open(v)};
 $('u').value=get('url')||'';
 }
