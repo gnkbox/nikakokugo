@@ -39,8 +39,9 @@ $('la').onchange=()=>{apply(A,$('la'));set('src',tracks[+$('la').value]?.languag
 // 上下の再生位置をそろえる。広告中に位置を動かすと広告が止まるので、広告らしい間は待つ
 const syncer=()=>{let pa=0,pb=0,holdA=0,holdB=0,sent=null;return(A,B,now)=>{
  const s=A.getPlayerState(),b=B.getPlayerState(),a=A.getCurrentTime(),t=B.getCurrentTime();
+ if(s!==1&&s!==2){pa=0;return}               // 冒頭の広告中や読み込み中
  const jumpA=Math.abs(a-pa)>3,jumpB=Math.abs(t-pb)>3,was=pa;pa=a;pb=t;
- if(jumpA)holdA=a<2&&was>10?now+90000:0;   // 途中で急に0秒へ＝上で広告が始まった
+ if(jumpA)holdA=a<2&&was>10?now+40000:0;   // 途中で急に0秒へ＝上で広告が始まった
  if(jumpB)holdB=0;                          // 位置が飛んだ＝下の広告が終わった
  if(s===2){if(b===1)B.pauseVideo();return}
  if(s!==1)return;
